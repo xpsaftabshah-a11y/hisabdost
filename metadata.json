@@ -1,0 +1,6 @@
+{
+  "name": "HisabDost",
+  "description": "Student and roommate pocket budget, INR expense splitter, and 100-in-1 daily life, study, community, shop, and wellness toolkit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

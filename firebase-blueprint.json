@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile and monthly pocket budget limit in INR",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "monthlyBudgetLimit": { "type": "number", "description": "Monthly pocket budget limit in INR" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "monthlyBudgetLimit", "currency", "createdAt", "updatedAt"]
+    },
+    "ExpenseGroup": {
+      "title": "ExpenseGroup",
+      "description": "A roommate, canteen, or trip group for splitting expenses",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Group name e.g. Flatmates" },
+        "category": { "type": "string", "description": "Group type label" },
+        "members": { "type": "array", "description": "List of member names (max 25)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "members", "createdAt", "updatedAt"]
+    },
+    "ExpenseItem": {
+      "title": "ExpenseItem",
+      "description": "An expense entry either in a group or personal pocket diary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "groupId": { "type": "string", "description": "Group document ID or personal" },
+        "title": { "type": "string", "description": "Expense title e.g. Khana, Kiraya" },
+        "amount": { "type": "number", "description": "Total amount in INR" },
+        "dateLabel": { "type": "string", "description": "YYYY-MM-DD date string" },
+        "monthKey": { "type": "string", "description": "YYYY-MM month key for pocket budget tracking" },
+        "paidBy": { "type": "string", "description": "Member name who paid" },
+        "splitType": { "type": "string", "enum": ["EQUAL", "CUSTOM"] },
+        "entryKind": { "type": "string", "enum": ["GROUP", "PERSONAL"] },
+        "splitBetween": { "type": "array", "description": "Members included in split" },
+        "splits": { "type": "object", "description": "Map of member name to INR share" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "groupId", "title", "amount", "dateLabel", "monthKey", "paidBy", "splitType", "entryKind", "splitBetween", "splits", "createdAt", "updatedAt"]
+    },
+    "SettlementRecord": {
+      "title": "SettlementRecord",
+      "description": "Recorded settle-up payment between group members",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "fromMember": { "type": "string" },
+        "toMember": { "type": "string" },
+        "amount": { "type": "number" },
+        "dateLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "groupId", "groupName", "fromMember", "toMember", "amount", "dateLabel", "createdAt"]
+    },
+    "ToolEntry": {
+      "title": "ToolEntry",
+      "description": "User entry for daily study, family, community, shop, and wellness utilities",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "toolId": { "type": "integer" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "categoryTag": { "type": "string" },
+        "amountValue": { "type": "number" },
+        "countValue": { "type": "integer" },
+        "targetValue": { "type": "integer" },
+        "dateText": { "type": "string" },
+        "phoneText": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "DONE", "PAID", "SETTLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "toolId", "title", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "User profile and monthly pocket budget settings"
+    },
+    "/users/{userId}/groups/{groupId}": {
+      "schema": { "$ref": "ExpenseGroup" },
+      "description": "User-owned expense split groups"
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "ExpenseItem" },
+      "description": "User-owned group and personal expenses"
+    },
+    "/users/{userId}/settlements/{settlementId}": {
+      "schema": { "$ref": "SettlementRecord" },
+      "description": "User-owned settlement history logs"
+    },
+    "/users/{userId}/toolEntries/{entryId}": {
+      "schema": { "$ref": "ToolEntry" },
+      "description": "User-owned entries for all 100 daily utility tools"
+    }
+  }
+}

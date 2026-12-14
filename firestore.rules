@@ -1,0 +1,188 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.monthlyBudgetLimit is number && data.monthlyBudgetLimit >= 0 && data.monthlyBudgetLimit <= 10000000 &&
+             data.currency is string && data.currency == 'INR' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExpenseGroup(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
+             data.members is list && data.members.size() >= 1 && data.members.size() <= 25 &&
+             data.members[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExpenseItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 30 &&
+             data.monthKey is string && data.monthKey.size() >= 4 && data.monthKey.size() <= 10 &&
+             data.paidBy is string && data.paidBy.size() >= 1 && data.paidBy.size() <= 60 &&
+             data.splitType in ['EQUAL', 'CUSTOM'] &&
+             data.entryKind in ['GROUP', 'PERSONAL'] &&
+             data.splitBetween is list && data.splitBetween.size() >= 1 && data.splitBetween.size() <= 25 &&
+             data.splitBetween[0] is string &&
+             data.splits is map && data.splits.size() <= 25 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSettlementRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 60 &&
+             data.fromMember is string && data.fromMember.size() >= 1 && data.fromMember.size() <= 60 &&
+             data.toMember is string && data.toMember.size() >= 1 && data.toMember.size() <= 60 &&
+             data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 30 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidToolEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.toolId is int && data.toolId >= 1 && data.toolId <= 100 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+             (!('categoryTag' in data) || (data.categoryTag is string && data.categoryTag.size() <= 60)) &&
+             (!('amountValue' in data) || (data.amountValue is number && data.amountValue >= -10000000 && data.amountValue <= 10000000)) &&
+             (!('countValue' in data) || (data.countValue is int && data.countValue >= 0 && data.countValue <= 10000000)) &&
+             (!('targetValue' in data) || (data.targetValue is int && data.targetValue >= 0 && data.targetValue <= 10000000)) &&
+             (!('dateText' in data) || (data.dateText is string && data.dateText.size() <= 40)) &&
+             (!('phoneText' in data) || (data.phoneText is string && data.phoneText.size() <= 30)) &&
+             data.status in ['ACTIVE', 'DONE', 'PAID', 'SETTLED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'monthlyBudgetLimit', 'currency', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'monthlyBudgetLimit', 'currency', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'monthlyBudgetLimit', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /groups/{groupId} {
+        allow get: if isOwner(userId) && isValidId(groupId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(groupId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'category', 'members', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'category', 'members', 'createdAt', 'updatedAt']) &&
+                         isValidExpenseGroup(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(groupId) &&
+                         isValidExpenseGroup(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'members', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(groupId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll(['userId', 'groupId', 'title', 'amount', 'dateLabel', 'monthKey', 'paidBy', 'splitType', 'entryKind', 'splitBetween', 'splits', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'groupId', 'title', 'amount', 'dateLabel', 'monthKey', 'paidBy', 'splitType', 'entryKind', 'splitBetween', 'splits', 'createdAt', 'updatedAt']) &&
+                         isValidExpenseItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpenseItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'amount', 'dateLabel', 'monthKey', 'paidBy', 'splitType', 'splitBetween', 'splits', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /settlements/{settlementId} {
+        allow get: if isOwner(userId) && isValidId(settlementId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(settlementId) &&
+                         incoming().keys().hasAll(['userId', 'groupId', 'groupName', 'fromMember', 'toMember', 'amount', 'dateLabel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'groupId', 'groupName', 'fromMember', 'toMember', 'amount', 'dateLabel', 'createdAt']) &&
+                         isValidSettlementRecord(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(settlementId);
+      }
+
+      match /toolEntries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['userId', 'toolId', 'title', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'toolId', 'title', 'subtitle', 'categoryTag', 'amountValue', 'countValue', 'targetValue', 'dateText', 'phoneText', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidToolEntry(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         isValidToolEntry(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().toolId == existing().toolId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'categoryTag', 'amountValue', 'countValue', 'targetValue', 'dateText', 'phoneText', 'status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+  }
+}
